@@ -74,14 +74,14 @@ def make_client(rsa_keys, tmp_path):
         respx.get(JWKS_URL).respond(json=jwks)
         userinfo_route = respx.get(USERINFO_URL).mock(side_effect=userinfo_handler)
 
-        def _make_client(rate_limit=30):
+        def _make_client(rate_limit=30, database=None):
             settings = Settings(
                 pocket_id_issuer=ISSUER,
                 jwks_url=JWKS_URL,
                 userinfo_url=USERINFO_URL,
                 api_resource=RESOURCE,
                 required_scope="fish:play",
-                db_path=str(tmp_path / f"fish-{uuid.uuid4().hex}.db"),
+                db_path=str(database or tmp_path / f"fish-{uuid.uuid4().hex}.db"),
                 rate_limit_per_minute=rate_limit,
             )
             return TestClient(create_app(settings))

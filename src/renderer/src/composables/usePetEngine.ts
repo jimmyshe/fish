@@ -127,6 +127,7 @@ export function usePetEngine(options: UsePetEngineOptions = {}) {
   const poops = ref<Poop[]>([...engine.poops])
   const comboCount = ref(engine.comboCount)
   const interactMessage = ref(engine.interactMessage)
+  const petLevelUp = ref<number | null>(null)
   const hasAchievementMessage = ref(engine.hasAchievementMessage)
   const mousePos = ref<Vec>({ x: 0, y: 0 })
   const fishSvgRef = ref<SVGElement | null>(null)
@@ -215,6 +216,7 @@ export function usePetEngine(options: UsePetEngineOptions = {}) {
       showWaterReminder.value ||
       isSleeping.value ||
       !!interactMessage.value ||
+      petLevelUp.value !== null ||
       workEndReminderEnabled.value ||
       (salaryTickerEnabled.value && isHovered.value)
   )
@@ -328,6 +330,10 @@ export function usePetEngine(options: UsePetEngineOptions = {}) {
         unsubscribeGlobal.push(
           window.api.onAchievementUnlocked((unlocked) => {
             engine.celebrateAchievements(unlocked)
+          }),
+          window.api.onPetLevelUp((level) => {
+            petLevelUp.value = level
+            scheduler.after('pet-level-up', 4000, () => { petLevelUp.value = null })
           }),
           window.api.onPlaceFishFood((pos) => engine.placeFishFood(pos))
         )
@@ -475,6 +481,7 @@ export function usePetEngine(options: UsePetEngineOptions = {}) {
     poops,
     fishSvgRef,
     interactMessage,
+    petLevelUp,
     hasAchievementMessage,
     startDrag,
     onFishHover,

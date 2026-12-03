@@ -34,6 +34,7 @@ interface FakePocketId {
   userinfoHits: number
   /** 下一次 token 请求的响应（默认按 grant_type 给正常响应） */
   nextTokenResponse: TokenResponse | null
+  onTokenRequest?: (params: Record<string, string>) => void
   /** RS256 自签 id_token（payload 自动补 iss/aud/exp/iat） */
   signIdToken: (claims: Record<string, unknown>) => string
   close: () => Promise<void>
@@ -96,6 +97,7 @@ async function startFakePocketId(options: { username?: string } = {}): Promise<F
       req.on('end', () => {
         const params = Object.fromEntries(new URLSearchParams(raw))
         fake.tokenRequests.push(params)
+        fake.onTokenRequest?.(params)
         const override = fake.nextTokenResponse
         fake.nextTokenResponse = null
         const resp: Required<TokenResponse> = override?.body !== undefined || override?.status !== undefined
@@ -334,6 +336,28 @@ describe('auth module', () => {
     expect(auth.getState()).toEqual({ signedIn: false })
     expect(states).toEqual([{ signedIn: false }]) // 推送了一次登出
     expect(existsSync(authPath)).toBe(false) // 持久化文件已清
+  })
+
+  it('续期请求进行中退出登录，迟到的响应不会恢复旧会话', async () => {
+    fake.nextTokenResponse = {
+      body: {
+        access_token: fakeJwt({ sub: 'user-1' }),
+        id_token: fake.signIdToken({ sub: 'user-1', preferred_username: '小鱼干' }),
+        refresh_token: 'rt-1',
+        expires_in: 0,
+        token_type: 'Bearer'
+      }
+    }
+    auth = createAuth()
+    await loginSuccessfully()
+    fake.onTokenRequest = (request) => {
+      if (request.grant_type === 'refresh_token') void auth.logout()
+    }
+
+    expect(await auth.getAccessToken()).toBeNull()
+    expect(auth.getState()).toEqual({ signedIn: false })
+    expect(existsSync(authPath)).toBe(false)
+    expect(await auth.getAccessToken()).toBeNull()
   })
 
   it('refresh 遇网络错误：保留登录态等下次，不清持久化', async () => {

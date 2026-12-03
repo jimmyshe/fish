@@ -27,6 +27,9 @@
             {{ displaySalaryBadge }}
           </div>
         </template>
+        <div v-if="petLevelUp !== null" class="bubble-text interact-flash" role="status">
+          🎉 升到 {{ petLevelUp }} 级啦！
+        </div>
       </div>
     </div>
 
@@ -111,6 +114,7 @@ const {
   eatingPhase,
   poops,
   interactMessage,
+  petLevelUp,
   currentSpecies,
   modelProps,
   startDrag,

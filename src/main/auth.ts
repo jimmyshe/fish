@@ -78,7 +78,9 @@ export function createAuthModule(deps: AuthDeps): AuthModule {
     username: string
   }
   let session: Session | null = null
-  let refreshInFlight: Promise<'ok' | 'rejected' | 'network'> | null = null
+  let sessionRevision = 0
+  type RefreshOutcome = 'ok' | 'rejected' | 'network' | 'superseded'
+  let refreshInFlight: { revision: number; promise: Promise<RefreshOutcome> } | null = null
 
   function persist(): void {
     if (!session) return
@@ -110,14 +112,15 @@ export function createAuthModule(deps: AuthDeps): AuthModule {
     }
   }
 
-  function setState(next: AuthState): void {
-    if (state.signedIn === next.signedIn && state.username === next.username) return
+  function setState(next: AuthState, newSession = false): void {
+    if (!newSession && state.signedIn === next.signedIn && state.username === next.username) return
     state = next
     for (const cb of listeners) cb(state)
   }
 
   /** 静默退回未登录：清内存会话 + 删持久化文件 + 广播状态 */
   function resetToSignedOut(): void {
+    sessionRevision++
     session = null
     clearPersisted()
     setState({ signedIn: false })
@@ -134,27 +137,32 @@ export function createAuthModule(deps: AuthDeps): AuthModule {
    * ok：会话已更新并落盘；rejected：服务器拒绝，调用方退回未登录；
    * network：网络错误，保留登录态等下次。
    */
-  function refresh(): Promise<'ok' | 'rejected' | 'network'> {
-    if (refreshInFlight) return refreshInFlight
-    refreshInFlight = doRefresh().finally(() => { refreshInFlight = null })
-    return refreshInFlight
+  function refresh(current: Session, revision: number): Promise<RefreshOutcome> {
+    if (refreshInFlight?.revision === revision) return refreshInFlight.promise
+    const promise = doRefresh(current, revision).finally(() => {
+      if (refreshInFlight?.revision === revision) refreshInFlight = null
+    })
+    refreshInFlight = { revision, promise }
+    return promise
   }
 
-  async function doRefresh(): Promise<'ok' | 'rejected' | 'network'> {
-    if (!session) return 'rejected'
+  async function doRefresh(current: Session, revision: number): Promise<RefreshOutcome> {
     let tokens: client.TokenEndpointResponse & client.TokenEndpointResponseHelpers
     try {
-      tokens = await client.refreshTokenGrant(await getConfig(), session.refreshToken)
+      const config = await getConfig()
+      if (revision !== sessionRevision) return 'superseded'
+      tokens = await client.refreshTokenGrant(config, current.refreshToken)
     } catch (err) {
       return classifyRefreshError(err)
     }
+    if (revision !== sessionRevision) return 'superseded'
     if (!tokens.access_token) return 'rejected'
     // refresh_token 可能轮换：以响应为准
     session = {
-      refreshToken: tokens.refresh_token ?? session.refreshToken,
+      refreshToken: tokens.refresh_token ?? current.refreshToken,
       accessToken: tokens.access_token,
       accessTokenExpiresAt: Date.now() + (tokens.expiresIn() ?? 3600) * 1000,
-      username: session.username
+      username: current.username
     }
     persist()
     return 'ok'
@@ -265,6 +273,7 @@ export function createAuthModule(deps: AuthDeps): AuthModule {
       if (!tokens.access_token) throw new Error('换 token 失败：响应缺少 access_token')
 
       const username = await resolveUsername(tokens.claims(), tokens.access_token)
+      sessionRevision++
       session = {
         refreshToken: tokens.refresh_token ?? '',
         accessToken: tokens.access_token,
@@ -272,7 +281,7 @@ export function createAuthModule(deps: AuthDeps): AuthModule {
         username
       }
       persist()
-      setState({ signedIn: true, username })
+      setState({ signedIn: true, username }, true)
     } catch (err) {
       // 登录失败不污染状态：保持未登录
       callbackPromise.catch(() => {})
@@ -288,9 +297,11 @@ export function createAuthModule(deps: AuthDeps): AuthModule {
     if (Date.now() < session.accessTokenExpiresAt - EXPIRY_MARGIN_MS) {
       return session.accessToken
     }
-    const result = await refresh()
-    if (result === 'ok') return session!.accessToken
-    if (result === 'network') return null // 保留登录态，下次再试
+    const revision = sessionRevision
+    const result = await refresh(session, revision)
+    if (revision !== sessionRevision) return null
+    if (result === 'ok') return session.accessToken
+    if (result !== 'rejected') return null
     resetToSignedOut()
     return null
   }
@@ -298,7 +309,9 @@ export function createAuthModule(deps: AuthDeps): AuthModule {
   async function load(): Promise<void> {
     session = loadPersisted()
     if (!session) return
-    const result = await refresh()
+    const revision = ++sessionRevision
+    const result = await refresh(session, revision)
+    if (revision !== sessionRevision || result === 'superseded') return
     if (result === 'rejected') {
       resetToSignedOut()
       return

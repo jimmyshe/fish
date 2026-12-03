@@ -1,10 +1,11 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, safeStorage, screen, shell, Tray, nativeImage } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, safeStorage, screen, shell, Tray, nativeImage } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { createMenuModule } from './menu'
 import { createConfigStore, type ConfigStore } from './config'
 import { poopStore } from './poopStore'
 import { achievementStore } from './achievementStore'
+import { createPetGrowth } from './petGrowth'
 import { createAuthModule, type AuthModule } from './auth'
 import { createReporter, type Reporter } from './reporter'
 import { createApiClient, type ApiClient } from './apiClient'
@@ -331,16 +332,6 @@ app.whenReady().then(async () => {
       }
     }
   })
-  app.on('will-quit', () => {
-    if (activeFeedShortcut) {
-      globalShortcut.unregister(activeFeedShortcut)
-      activeFeedShortcut = null
-    }
-    configStore.flush()
-    poopStore.flush()
-    achievementStore.flush()
-  })
-
   const initialConfig = configStore.get()
   achievementStore.record({
     type: 'skin',
@@ -354,17 +345,45 @@ app.whenReady().then(async () => {
     safeStorage,
     opener: (url) => { void shell.openExternal(url) }
   })
-  auth.onStateChanged((authState) => {
-    // 广播给所有窗口（游乐场 + 主面板），各自订阅刷新
+  // 铲屎事件上报：token 由 auth 模块供给（过期自动续期），失败即丢弃
+  reporter = createReporter({ getAccessToken: () => auth.getAccessToken() })
+  // 联网 API 与等级报到使用同一个 token 来源。
+  apiClient = createApiClient({ getAccessToken: () => auth.getAccessToken() })
+  const petGrowth = createPetGrowth({
+    heartbeat: apiClient.sendGrowthHeartbeat,
+    onChanged: (growth) => {
+      mainPanelWindow?.webContents.send('pet-growth-changed', growth)
+    },
+    onLevelUp: (level) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('pet-level-up', level)
+      }
+    }
+  })
+  ipcMain.handle('get-pet-growth', () => petGrowth.get())
+  powerMonitor.on('suspend', petGrowth.suspend)
+  powerMonitor.on('resume', petGrowth.resume)
+
+  const unsubscribeAuth = auth.onStateChanged((authState) => {
+    petGrowth.setSignedIn(authState.signedIn)
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.send('auth-state-changed', authState)
     }
   })
-
-  // 铲屎事件上报：token 由 auth 模块供给（过期自动续期），失败即丢弃
-  reporter = createReporter({ getAccessToken: () => auth.getAccessToken() })
-  // 联网 API（/me、/leaderboard、/me/preferences）：同一个 token 来源
-  apiClient = createApiClient({ getAccessToken: () => auth.getAccessToken() })
+  app.on('will-quit', () => {
+    unsubscribeAuth()
+    powerMonitor.removeListener('suspend', petGrowth.suspend)
+    powerMonitor.removeListener('resume', petGrowth.resume)
+    petGrowth.dispose()
+    ipcMain.removeHandler('get-pet-growth')
+    if (activeFeedShortcut) {
+      globalShortcut.unregister(activeFeedShortcut)
+      activeFeedShortcut = null
+    }
+    configStore.flush()
+    poopStore.flush()
+    achievementStore.flush()
+  })
 
   // 同步开机自启动状态（防止手动改过注册表后不一致）
   applyAutoLaunch(configStore.get().autoLaunch)

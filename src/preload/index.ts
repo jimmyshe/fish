@@ -3,6 +3,7 @@ import { electronAPI } from '@electron-toolkit/preload'
 import type { Api, AuthState, LeaderboardResponse, MainPanelTab, MeResponse, ScreenPoint } from '../shared/api'
 import type { Config, Poop } from '../shared/config'
 import type { AchievementDef, AchievementEvent, AchievementState } from '../shared/achievements'
+import type { PetGrowthState } from '../shared/petGrowth'
 
 const api: Api = {
   getConfig: (): Promise<Config> => {
@@ -123,6 +124,17 @@ const api: Api = {
     const handler = (_event: IpcRendererEvent, unlocked: AchievementDef[]): void => callback(unlocked)
     ipcRenderer.on('achievement-unlocked', handler)
     return () => ipcRenderer.removeListener('achievement-unlocked', handler)
+  },
+  getPetGrowth: () => ipcRenderer.invoke('get-pet-growth'),
+  onPetGrowthChanged: (callback) => {
+    const handler = (_event: IpcRendererEvent, growth: PetGrowthState): void => callback(growth)
+    ipcRenderer.on('pet-growth-changed', handler)
+    return () => ipcRenderer.removeListener('pet-growth-changed', handler)
+  },
+  onPetLevelUp: (callback) => {
+    const handler = (_event: IpcRendererEvent, level: number): void => callback(level)
+    ipcRenderer.on('pet-level-up', handler)
+    return () => ipcRenderer.removeListener('pet-level-up', handler)
   },
   onGlobalMouseMove: (callback: (pos: ScreenPoint) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, pos: ScreenPoint): void => callback(pos)

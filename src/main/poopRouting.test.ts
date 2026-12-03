@@ -85,12 +85,19 @@ const {
       handle: vi.fn((channel, handler) => {
         ipcHandles.set(channel, handler)
       }),
+      removeHandler: vi.fn((channel: string) => {
+        ipcHandles.delete(channel)
+      }),
       on: vi.fn((channel, listener) => {
         ipcListeners.set(channel, listener)
       })
     },
     safeStorage: {
       isEncryptionAvailable: vi.fn(() => false)
+    },
+    powerMonitor: {
+      on: vi.fn(),
+      removeListener: vi.fn()
     },
     globalShortcut: {
       register: vi.fn((_shortcut: string, _callback: () => void) => true),
@@ -175,7 +182,7 @@ vi.mock('./auth', () => ({
     getState: vi.fn(),
     getAccessToken: vi.fn(),
     load: vi.fn(),
-    onStateChanged: vi.fn()
+    onStateChanged: vi.fn(() => vi.fn())
   }))
 }))
 
@@ -189,6 +196,7 @@ vi.mock('./apiClient', () => ({
   createApiClient: vi.fn(() => ({
     getMe: vi.fn(),
     getLeaderboard: vi.fn(),
+    sendGrowthHeartbeat: vi.fn(),
     setShowOnLeaderboard: vi.fn()
   }))
 }))
@@ -272,6 +280,11 @@ describe('Main Process Poop IPC & Lifecycle Routing (#10)', () => {
     expect(mockPoopStore.load).toHaveBeenCalled()
     expect(mockAchievementStore.load).toHaveBeenCalled()
     expect(mockAchievementStore.setCallbacks).toHaveBeenCalled()
+    expect(ipcHandles.get('get-pet-growth')?.()).toEqual({
+      status: 'signed-out', progress: null
+    })
+    expect(electronMock.powerMonitor.on).toHaveBeenCalledWith('suspend', expect.any(Function))
+    expect(electronMock.powerMonitor.on).toHaveBeenCalledWith('resume', expect.any(Function))
   })
 
   it('应用退出 app.on(will-quit) 时触发 poopStore.flush() 与 achievementStore.flush()', async () => {

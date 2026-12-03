@@ -1,5 +1,6 @@
 import type { Config, Poop } from './config'
 import type { AchievementDef, AchievementEvent, AchievementState } from './achievements'
+import type { PetGrowthState } from './petGrowth'
 
 /** 屏幕坐标点（游乐场窗口覆盖整个主屏且位于 (0,0)，client 坐标即屏幕坐标） */
 export interface ScreenPoint {
@@ -111,6 +112,9 @@ export interface Api {
   onAchievementsChanged: (callback: (state: AchievementState) => void) => () => void
   /** 订阅新成就解锁通知（用于游乐场小鱼气泡与粒子庆祝），返回取消订阅函数 */
   onAchievementUnlocked: (callback: (unlocked: AchievementDef[]) => void) => () => void
+  getPetGrowth: () => Promise<PetGrowthState>
+  onPetGrowthChanged: (callback: (growth: PetGrowthState) => void) => () => void
+  onPetLevelUp: (callback: (level: number) => void) => () => void
   /** 订阅全局鼠标移动（主进程 30Hz 节流推送），返回取消订阅函数 */
   onGlobalMouseMove: (callback: (pos: ScreenPoint) => void) => () => void
   /** 订阅全局鼠标点击（不节流），返回取消订阅函数 */

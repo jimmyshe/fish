@@ -2,6 +2,23 @@
   <!-- 设置 tab：全部即时生效（无草稿/保存流）；状态属主是主进程 configStore，
        挂载先拉一次 getConfig，之后订阅 config-changed 广播 -->
   <div class="settings-tab">
+    <section v-if="growth" class="growth-card" aria-label="宠物成长">
+      <template v-if="growth.progress">
+        <div class="growth-summary">
+          <strong aria-live="polite">等级 {{ growth.progress.level }}</strong>
+          <span>经验 {{ growth.progress.experience }} / {{ growth.progress.experiencePerLevel }}</span>
+        </div>
+        <progress
+          aria-label="当前等级的升级进度"
+          :value="growth.progress.experience"
+          :max="growth.progress.experiencePerLevel"
+        />
+      </template>
+      <p v-if="growth.status === 'signed-out'">前往「排行榜」登录，开始累计经验</p>
+      <p v-else-if="growth.status === 'connecting'" role="status">正在连接服务器…</p>
+      <p v-else-if="growth.status === 'disconnected'" role="status">连接中断，正在尝试重连</p>
+      <p v-else>每分钟在线陪伴获得 1 点经验</p>
+    </section>
     <div class="form-row">
       <span>上班时间</span>
       <input
@@ -124,9 +141,11 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { DEFAULT_FEED_SHORTCUT, type Config } from '../../../shared/config'
+import type { PetGrowthState } from '../../../shared/petGrowth'
 import { SPECIES_LIST, resolveSpecies, resolvePalette } from '../lib/species'
 
 const workStartTime = ref('09:00')
+const growth = ref<PetGrowthState | null>(null)
 const workEndTime = ref('18:00')
 const workEndReminderEnabled = ref(true)
 const salaryTickerEnabled = ref(true)
@@ -167,9 +186,17 @@ function applyConfig(config: Config): void {
 }
 
 let unsubscribeConfig: (() => void) | null = null
+let unsubscribeGrowth: (() => void) | null = null
 
 onMounted(async () => {
   if (!window.api) return
+  unsubscribeGrowth = window.api.onPetGrowthChanged((state) => { growth.value = state })
+  void window.api.getPetGrowth().then((state) => {
+    if (unsubscribeGrowth) growth.value ??= state
+  }).catch((error) => {
+    console.warn('无法读取宠物成长进度', error)
+    if (unsubscribeGrowth) growth.value ??= { status: 'disconnected', progress: null }
+  })
   applyConfig(await window.api.getConfig())
   unsubscribeConfig = window.api.onConfigChanged(applyConfig)
   const [isOnTop, isRegistered] = await Promise.all([
@@ -182,6 +209,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   unsubscribeConfig?.()
+  unsubscribeGrowth?.()
+  unsubscribeGrowth = null
 })
 
 function onWorkStartTimeChange(): void {
@@ -264,6 +293,33 @@ function onPaletteChange(newPaletteId: string): void {
 </script>
 
 <style scoped>
+.growth-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 4px;
+  background: #f0f7ff;
+  border: 1px solid #d8e9fb;
+  border-radius: 8px;
+}
+.growth-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.growth-summary strong { color: #1362a2; }
+.growth-card progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #0984e3;
+}
+.growth-card p {
+  margin: 0;
+  font-size: 12px;
+  color: #4d626e;
+}
 .time-input {
   padding: 4px 10px;
   border: 2px solid #74b9ff;

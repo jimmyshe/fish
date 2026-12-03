@@ -46,6 +46,10 @@ async function startFakeApi(): Promise<FakeApi> {
         sendJson(res, status, status === 200 ? { count: 6, rank: 2, showOnLeaderboard: fake.showOnLeaderboard } : {})
         return
       }
+      if (req.method === 'POST' && url.pathname === '/me/growth/heartbeat') {
+        sendJson(res, status, status === 200 ? { level: 2, experience: 3, experiencePerLevel: 30 } : {})
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/leaderboard') {
         sendJson(res, status, status === 200
           ? { entries: [{ rank: 1, username: 'jimmy', count: 42 }, { rank: 2, username: '小鱼干', count: 6 }], me: { rank: 2, count: 6 } }
@@ -95,6 +99,25 @@ describe('apiClient（联网 API）', () => {
     const api = createClient(null)
     expect(await api.getMe()).toBeNull()
     expect(fake.requests).toHaveLength(0)
+  })
+
+  it('等级报到携带认证和会话 ID，退出后的报到不发出', async () => {
+    const scope = new AbortController()
+    const sessionId = 'efe71ae5-1fd6-4d00-8beb-90a7d7c937f2'
+    const api = createClient('access-token-1')
+    expect(await api.sendGrowthHeartbeat(sessionId, scope.signal)).toEqual({
+      level: 2, experience: 3, experiencePerLevel: 30
+    })
+    expect(fake.requests).toEqual([{
+      method: 'POST',
+      path: '/me/growth/heartbeat',
+      authorization: 'Bearer access-token-1',
+      body: { sessionId }
+    }])
+
+    scope.abort()
+    expect(await api.sendGrowthHeartbeat(sessionId, scope.signal)).toBeNull()
+    expect(fake.requests).toHaveLength(1)
   })
 
   it('getMe 服务器 500：返回 null（静默）', async () => {

@@ -25,6 +25,10 @@ class PreferencesIn(BaseModel):
     showOnLeaderboard: bool
 
 
+class GrowthHeartbeatIn(BaseModel):
+    sessionId: UUID
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     db.init_db(settings.db_path)
@@ -51,6 +55,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health")
     def health():
         return {"status": "ok", "version": _read_version()}
+
+    @app.post("/me/growth/heartbeat")
+    def post_growth_heartbeat(body: GrowthHeartbeatIn, identity: Identity = Depends(current_identity)):
+        with db.connect(settings.db_path) as conn:
+            total_ms = db.record_growth_heartbeat(conn, identity.claims["sub"], str(body.sessionId))
+        completed_levels, experience = divmod(total_ms // 60_000, 30)
+        return {"level": completed_levels + 1, "experience": experience, "experiencePerLevel": 30}
 
     @app.post("/events", status_code=204)
     def post_event(body: EventIn, identity: Identity = Depends(current_identity)):
