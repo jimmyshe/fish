@@ -6,7 +6,7 @@ services:
     # build: . # 不走 GHCR、本地构建时改用这行（与 image 二选一）
     restart: unless-stopped
     ports:
-      - "8000:8000" # 前面反代 HTTPS（api.fishpet.ddoo.tech）到此端口
+      - "8000:8000" # 公网入口 https://fishpet.ddoo.uk 反代到此端口
     env_file: .env # 必填 FISH_POCKETID_ISSUER / FISH_API_RESOURCE，见 .env.example
     volumes:
       - fish-data:/app/data # SQLite 持久化（FISH_DB_PATH=/app/data/fish.db）
