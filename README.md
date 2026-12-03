@@ -1,4 +1,4 @@
-# Fish Pet 🐟 `v1.13.0`
+# Fish Pet 🐟 `v1.14.0`
 
 一个基于 Electron + Vite + Vue 3 制作的趣味桌面摸鱼宠物。它会陪伴你度过忙碌的工作时光，实时显示下班倒计时，并在下班时刻准时提醒你"快跑"！
 
@@ -49,7 +49,7 @@
 - **框架**: [Electron 31](https://www.electronjs.org/) + [Vue 3](https://vuejs.org/)
 - **构建工具**: [electron-vite](https://electron-vite.org/)
 - **语言**: TypeScript
-- **测试**: Vitest（241 个单元测试）+ pytest（后端 15 个）
+- **测试**: Vitest（245 个单元测试）+ pytest（后端 19 个）
 - **打包**: electron-builder
 - **后端**: FastAPI + SQLite（`server/`，PocketID OIDC 验签，独立版本演进）
 
@@ -68,11 +68,12 @@ src/
 │   ├── menu.ts    # 菜单模块：托盘菜单（设置 / 排行榜 / 成就 / 退出）
 │   ├── alwaysOnTop.ts # 置顶看门狗：周期性重新声明置顶，防被其他置顶窗口抢占
 │   ├── auth.ts    # 登录模块：PocketID OIDC（PKCE + loopback 回调），safeStorage 加密存 token
-│   ├── apiClient.ts # 联网 API 客户端：/me、/leaderboard、opt-out
+│   ├── apiClient.ts # 联网 API 客户端：排行、上榜设置与等级报到
+│   ├── petGrowth.ts # 登录后的等级报到与升级通知
 │   ├── reporter.ts # 铲屎事件上报（幂等 UUID，失败即丢弃）
 │   └── globalMouse.ts # 全局鼠标钩子模块（uiohook-napi，30Hz 节流）
 ├── preload/       # 预加载脚本 (安全的 API 桥接)
-├── shared/        # 跨进程共享类型 (Config / window.api 契约 / 成就定义与求值)
+├── shared/        # 跨进程共享类型（Config、window.api 契约、成就与宠物等级）
 └── renderer/      # Vue 渲染进程（多页：index 游乐场 + panel 主面板窗口）
     └── src/
         ├── App.vue
