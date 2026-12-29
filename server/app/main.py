@@ -73,38 +73,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db.record_event(conn, sub, str(body.eventId))
         return Response(status_code=204)
 
-    def leaderboard_view(conn, sub: str) -> tuple[list[dict], dict | None]:
-        # 名次在全体玩家（含 opt-out）上计算：计数降序、sub 升序保证稳定
-        rows = db.all_player_counts(conn)
-        ranked = [
-            {"rank": i + 1, "sub": r["sub"], "username": r["username"],
-             "count": r["count"], "show": bool(r["show_on_leaderboard"])}
-            for i, r in enumerate(rows)
-        ]
-        entries = [
-            {"rank": r["rank"], "username": r["username"], "count": r["count"]}
-            for r in ranked if r["show"]
-        ][:100]
-        me = next(({"rank": r["rank"], "count": r["count"]} for r in ranked if r["sub"] == sub), None)
-        return entries, me
+    def leaderboard_view(sub: str) -> dict:
+        with db.connect(settings.db_path) as conn:
+            rows = db.all_player_counts(conn)
+        entries = []
+        me = {"rank": None, "count": 0, "showOnLeaderboard": True}
+        # 全体玩家参与排名，隐藏和百名以外的玩家仍能看到自己的名次。
+        for rank, row in enumerate(rows, start=1):
+            show = bool(row["show_on_leaderboard"])
+            if row["sub"] == sub:
+                me = {"rank": rank, "count": row["count"], "showOnLeaderboard": show}
+            if show and len(entries) < 100:
+                entries.append({"rank": rank, "username": row["username"], "count": row["count"]})
+        return {"entries": entries, "me": me}
 
     @app.get("/me")
     def get_me(identity: Identity = Depends(current_identity)):
-        sub = identity.claims["sub"]
-        with db.connect(settings.db_path) as conn:
-            _, me = leaderboard_view(conn, sub)
-            player = db.get_player(conn, sub)
-        return {
-            "count": me["count"] if me else 0,
-            "rank": me["rank"] if me else None,
-            "showOnLeaderboard": bool(player["show_on_leaderboard"]) if player else True,
-        }
+        # 兼容仍单独读取个人数据的旧客户端。
+        return leaderboard_view(identity.claims["sub"])["me"]
 
     @app.get("/leaderboard")
     def get_leaderboard(identity: Identity = Depends(current_identity)):
-        with db.connect(settings.db_path) as conn:
-            entries, me = leaderboard_view(conn, identity.claims["sub"])
-        return {"entries": entries, "me": me or {"rank": None, "count": 0}}
+        return leaderboard_view(identity.claims["sub"])
 
     @app.put("/me/preferences")
     def put_preferences(body: PreferencesIn, identity: Identity = Depends(current_identity)):

@@ -34,7 +34,7 @@ def test_排行榜按计数降序排序(make_client, token_factory):
         ("bob", 1),
     ]
     assert [e["rank"] for e in entries] == [1, 2, 3]
-    assert resp.json()["me"] == {"rank": 3, "count": 1}
+    assert resp.json()["me"] == {"rank": 3, "count": 1, "showOnLeaderboard": True}
 
 
 def test_optout玩家不上榜但本人名次仍给出(make_client, token_factory):
@@ -48,8 +48,14 @@ def test_optout玩家不上榜但本人名次仍给出(make_client, token_factor
     resp = client.get("/leaderboard", headers=auth(token_c))
     entries = resp.json()["entries"]
     assert [e["username"] for e in entries] == ["anna", "bob"]
-    assert resp.json()["me"] == {"rank": 2, "count": 2}
+    assert resp.json()["me"] == {"rank": 2, "count": 2, "showOnLeaderboard": False}
 
     me = client.get("/me", headers=auth(token_c))
     assert me.json()["showOnLeaderboard"] is False
-    assert me.json()["rank"] == 2
+    assert me.json() == resp.json()["me"]
+
+
+def test_未建档玩家默认显示但没有名次(make_client, token_factory):
+    client = make_client()
+    data = client.get("/leaderboard", headers=auth(token_factory(sub="new"))).json()
+    assert data == {"entries": [], "me": {"rank": None, "count": 0, "showOnLeaderboard": True}}
