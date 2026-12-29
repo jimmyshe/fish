@@ -1,8 +1,25 @@
 import os
 import sqlite3
 import time
+from app import social
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS friend_profiles (
+    sub TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    username TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS friendships (
+    id TEXT PRIMARY KEY,
+    sender TEXT NOT NULL REFERENCES friend_profiles(sub),
+    recipient TEXT NOT NULL REFERENCES friend_profiles(sub),
+    accepted INTEGER NOT NULL DEFAULT 0,
+    CHECK (sender <> recipient)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_friend_pair
+    ON friendships(min(sender, recipient), max(sender, recipient));
+CREATE INDEX IF NOT EXISTS idx_friend_sender ON friendships(sender);
+CREATE INDEX IF NOT EXISTS idx_friend_recipient ON friendships(recipient);
 CREATE TABLE IF NOT EXISTS players (
     sub TEXT PRIMARY KEY,
     username TEXT NOT NULL,
@@ -49,7 +66,7 @@ def init_db(db_path: str) -> None:
     if parent:
         os.makedirs(parent, exist_ok=True)
     with connect(db_path) as conn:
-        conn.executescript(SCHEMA)
+        conn.executescript(SCHEMA + social.SCHEMA)
 
 
 def ensure_player(conn: sqlite3.Connection, sub: str, username: str) -> None:

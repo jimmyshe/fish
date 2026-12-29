@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel
 
-from app import db
+from app import db, friends
 from app.auth import AuthError, Identity, JwksClient, decode_token, fetch_username
 from app.config import Settings
 
@@ -104,4 +104,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db.set_show_on_leaderboard(conn, sub, body.showOnLeaderboard)
         return {"showOnLeaderboard": body.showOnLeaderboard}
 
+    app.include_router(friends.router(settings, current_identity))
     return app
