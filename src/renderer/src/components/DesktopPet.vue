@@ -3,6 +3,7 @@
   <div class="playground" :style="eatingTiming">
     <div
       class="pet-wrapper"
+      :class="{ away }"
       :style="fishStyle"
     >
 
@@ -66,13 +67,23 @@
     </div>
     </div>
 
+    <div v-if="guest" :key="guest.id" class="pet-wrapper visitor"
+      :style="{ transform: 'translate(' + visitorPos.x + 'px,' + visitorPos.y + 'px)' }">
+      <div class="visitor-name">{{ guest.username }} 的鱼{{ isSleeping ? ' · Zzz' : '' }}</div>
+      <div class="fish-wrap" :class="{ 'face-left': visitorProps.facingLeft, sleeping: isSleeping, 'is-eating': visitorProps.eatingPhase }">
+        <component :is="resolveModelComponent(visitorSpecies.modelId)" v-bind="visitorProps" />
+      </div>
+    </div>
+    <div v-if="shrimp" class="shrimp-drop" :style="{ left: shrimp.x + 'px', top: shrimp.y + 'px' }">
+      <span>来自 {{ shrimp.name }} 的虾仁</span>🍤
+    </div>
     <span
       v-if="fishFood"
       class="fish-food"
-      :class="{ 'is-being-eaten': eatingPhase === 'biting' && mouthPosition }"
+      :class="{ shrimp: fishFood.shrimp, 'is-being-eaten': eatingPhase === 'biting' && mouthPosition }"
       :style="fishFoodStyle"
       aria-hidden="true"
-    ></span>
+    >{{ fishFood.shrimp ? '🍤' : '' }}</span>
 
     <!-- 屎层：.playground 的平级子元素，坐标即视口坐标；点击铲屎 -->
     <div
@@ -90,11 +101,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { usePetEngine } from '../composables/usePetEngine'
+import { useSocial } from '../composables/useSocial'
+import { useVisitor } from '../composables/useVisitor'
 import { BITE_MS, CHEW_MS } from '../lib/eating'
 import type { Vec } from '../lib/fishMotion'
 import { resolveModelComponent } from './models'
 
 const {
+  engine, speciesId, paletteId,
   fishStyle,
   showBubble,
   displayMessage,
@@ -124,6 +138,8 @@ const {
   scoopPoop
 } = usePetEngine()
 
+const { away, guest, shrimp } = useSocial(engine, speciesId, paletteId)
+const { visitorPos, visitorProps, visitorSpecies } = useVisitor(guest, engine, fishFood, isSleeping)
 const activeModel = computed(() => resolveModelComponent(currentSpecies.value.modelId))
 const eatingTiming = { '--bite-duration': `${BITE_MS}ms`, '--chew-duration': `${CHEW_MS}ms` }
 const fishWrap = ref<HTMLElement | null>(null)

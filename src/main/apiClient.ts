@@ -1,4 +1,4 @@
-import type { LeaderboardResponse, MeResponse } from '../shared/api'
+import type { Api, FriendSnapshot, LeaderboardResponse, MeResponse } from '../shared/api'
 import type { PetGrowth } from '../shared/petGrowth'
 
 const DEFAULT_API_BASE_URL = process.env.FISH_API_BASE_URL || 'https://fishpet.ddoo.uk'
@@ -10,6 +10,8 @@ export interface ApiClientDeps {
 }
 
 export interface ApiClient {
+  syncSocial: Api['syncSocial']
+  friends: Api['friends']
   reportScoop: () => Promise<void>
   getLeaderboard: () => Promise<LeaderboardResponse | null>
   sendGrowthHeartbeat: (sessionId: string, signal: AbortSignal) => Promise<PetGrowth | null>
@@ -45,6 +47,14 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   }
 
   return {
+    syncSocial: (body) => call('/friends/sync', {
+      method: 'POST', body, signal: AbortSignal.timeout(8000)
+    }),
+    friends: (command) => call<FriendSnapshot>('/friends', {
+      method: command ? 'POST' : 'GET',
+      body: command,
+      signal: AbortSignal.timeout(15_000)
+    }),
     reportScoop: async () => {
       // 每次铲屎使用独立幂等键，失败不重试（ADR 0003）。
       await call('/events', { method: 'POST', body: { eventId: crypto.randomUUID() } })

@@ -26,6 +26,39 @@ describe('PetEngine - Priority Decision Arbiter', () => {
   })
 
   describe('Priority Preemption & Snapshot Contract', () => {
+    it('出门后不在本地吃东西或排便，回家后恢复并可清理远程虾仁', () => {
+      const engine = createPetEngine({ scheduler })
+      const pos = { x: 300, y: 200 }
+      engine.placeFishFood(pos, true)
+      expect(engine.snapshot.fishFood?.shrimp).toBe(true)
+      engine.setAway(true)
+      engine.placeFishFood(pos)
+      engine.dropPoop()
+      expect(engine.poops).toHaveLength(0)
+      expect(engine.snapshot.fishFood).toBeNull()
+      engine.setAway(false)
+      engine.placeFishFood(pos, true)
+      engine.clearShrimp()
+      expect(engine.snapshot.fishFood).toBeNull()
+      engine.placeFishFood(pos)
+      engine.clearShrimp()
+      expect(engine.snapshot.fishFood).toEqual(pos)
+    })
+
+    it('访客纪念品由接待方铲除并计数，尊重接待方的便便开关', () => {
+      const report = vi.fn()
+      const host = createPetEngine({ scheduler, adapter: { onReportScoop: report } })
+      const guest = createPetEngine({ autoStartTimers: false })
+      host.leaveSouvenir(guest)
+      expect(guest.poops).toHaveLength(0)
+      expect(host.poops).toHaveLength(1)
+      host.scoopPoop(host.poops[0].id)
+      expect(report).toHaveBeenCalledOnce()
+      host.setPoopEnabled(false)
+      host.leaveSouvenir(guest)
+      expect(host.poops).toHaveLength(0)
+    })
+
     it('defaults to roaming action and roam movement intent', () => {
       const engine = createPetEngine({ scheduler })
       const snapshot = engine.getSnapshot()

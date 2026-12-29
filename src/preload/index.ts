@@ -6,6 +6,13 @@ import type { AchievementDef, AchievementEvent, AchievementState } from '../shar
 import type { PetGrowthState } from '../shared/petGrowth'
 
 const api: Api = {
+  onSocialChanged: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('social-changed', handler)
+    return () => ipcRenderer.removeListener('social-changed', handler)
+  },
+  syncSocial: (body) => ipcRenderer.invoke('sync-social', body),
+  friends: (command) => ipcRenderer.invoke('friends', command),
   getConfig: (): Promise<Config> => {
     return ipcRenderer.invoke('get-config')
   },

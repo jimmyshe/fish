@@ -11,7 +11,54 @@ export interface ScreenPoint {
 export type FeedShortcutResult = 'ok' | 'invalid' | 'unavailable'
 
 /** 主面板 tab：托盘菜单深链与 panel-switch-tab 推送共用的载荷类型 */
-export type MainPanelTab = 'settings' | 'leaderboard' | 'achievements'
+export type MainPanelTab = 'settings' | 'leaderboard' | 'friends' | 'achievements'
+
+export type FriendCommand =
+  | { action: 'invite'; code: string }
+  | { action: 'accept' | 'reject' | 'remove' | 'feed' | 'visit' | 'welcome' | 'end'; id: string }
+  | { action: keyof SocialPreferences; enabled: boolean }
+
+export interface SocialPreferences {
+  sharing: boolean
+  quiet: boolean
+  feeding: boolean
+  visits: boolean
+}
+
+export interface SharedPet {
+  species: string
+  palette: string
+  level: number
+  sleeping: boolean
+}
+
+export interface Visit {
+  id: string
+  username: string
+  away: boolean
+  active: boolean
+  remaining: number
+  pet: SharedPet
+}
+
+export interface SocialSync {
+  sharing: boolean
+  visit: Visit | null
+  snack: { id: string; username: string; remaining: number } | null
+}
+
+export interface FriendSnapshot {
+  preferences: SocialPreferences
+  visit: Visit | null
+  code: string
+  contacts: Array<{
+    id: string
+    username: string
+    pet?: SharedPet | null
+    status: 'incoming' | 'outgoing' | 'friend'
+  }>
+  error: 'unknown' | 'self' | 'duplicate' | 'unavailable' | 'offline' | 'limit' | 'busy' | null
+}
 
 /** 登录状态：主进程 auth 模块为唯一属主，renderer 经 IPC 拉取/订阅 */
 export interface AuthState {
@@ -41,6 +88,10 @@ export interface LeaderboardResponse {
 
 /** window.api 契约：唯一类型来源，preload 实现、renderer 消费 */
 export interface Api {
+  onSocialChanged: (callback: () => void) => () => void
+  syncSocial: (body: { device: string } & Partial<Omit<SharedPet, 'level'>>) => Promise<SocialSync | null>
+  /** 不传指令时只读取，操作后返回最新列表。 */
+  friends: (command?: FriendCommand) => Promise<FriendSnapshot | null>
   /** 读取完整配置（挂载时先拉一次，之后订阅 onConfigChanged） */
   getConfig: () => Promise<Config>
   /** 订阅配置变化：configStore.set 后广播完整 Config 给所有窗口，返回取消订阅函数 */

@@ -119,7 +119,7 @@ function openMainPanel(tab: MainPanelTab): void {
   }
 }
 
-// 菜单模块：托盘菜单的唯一属主（固定三项：设置 / 排行榜 / 退出）
+// 托盘菜单由菜单模块统一管理
 const menu = createMenuModule({
   getTray: () => tray,
   openMainPanel
@@ -290,6 +290,14 @@ ipcMain.handle('get-auth-state', () => auth.getState())
 // 铲屎事件上报失败即丢弃（ADR 0003）
 ipcMain.on('report-scoop', () => { void apiClient.reportScoop() })
 ipcMain.handle('get-leaderboard', () => apiClient.getLeaderboard())
+ipcMain.handle('friends', async (_event, command) => {
+  const result = await apiClient.friends(command)
+  if (command && result && !result.error && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('social-changed')
+  }
+  return result
+})
+ipcMain.handle('sync-social', (_event, body) => apiClient.syncSocial(body))
 ipcMain.handle('set-show-on-leaderboard', (_event, show: boolean) => apiClient.setShowOnLeaderboard(show))
 
 // 本地成就系统：读与事件求值（ADR 0009）

@@ -42,6 +42,7 @@ export interface SwimState {
 }
 
 interface FishFood {
+  shrimp: boolean
   position: Vec
   placedWhileSleeping: boolean
 }
@@ -55,7 +56,7 @@ export interface BehaviorSnapshot {
   isHovered: boolean
   isRainbow: boolean
   showWaterReminder: boolean
-  fishFood: Vec | null
+  fishFood: (Vec & { shrimp?: boolean }) | null
   eatingPhase: EatingPhase
 }
 
@@ -75,6 +76,8 @@ export interface PetEngineAdapter {
 }
 
 export interface PetEngineOptions {
+  /** 访客跟随接待方作息，不启动自己的闲置睡眠计时。 */
+  followHostSleep?: boolean
   adapter?: PetEngineAdapter
   scheduler?: PetScheduler
   poopEnabled?: boolean
@@ -239,6 +242,8 @@ export class PetEngine {
   private _facingLeft = false
   private _poops: Poop[] = []
   private fishFood: FishFood | null = null
+  private away = false
+  private readonly followHostSleep: boolean
   private eatingPhase: EatingPhase = null
   private clickThrough = true
 
@@ -265,6 +270,7 @@ export class PetEngine {
   private currentSnapshot: BehaviorSnapshot
 
   constructor(options: PetEngineOptions = {}) {
+    this.followHostSleep = options.followHostSleep ?? false
     this.adapter = options.adapter ?? {}
     this.scheduler = options.scheduler ?? new PetScheduler()
     this._poopEnabled = options.poopEnabled ?? true
@@ -412,7 +418,7 @@ export class PetEngine {
       isHovered: this._isHovered,
       isRainbow: this._isRainbow,
       showWaterReminder: this._showWaterReminder,
-      fishFood: this.fishFood?.position ?? null,
+      fishFood: this.fishFood?.shrimp ? { ...this.fishFood.position, shrimp: true } : this.fishFood?.position ?? null,
       eatingPhase: ctx.currentAction === 'eating' ? this.eatingPhase : null
     }
   }
@@ -579,11 +585,30 @@ export class PetEngine {
 
   // ── Physics & Steering ──────────────────────────────
 
-  placeFishFood(pos: Vec): void {
+  setAway(value: boolean): void {
+    if (value === this.away) return
+    this.away = value
+    if (value) {
+      this.fishFood = null
+      this.eatingPhase = null
+      this.setHovered(false)
+      this.tick()
+    }
+  }
+
+  clearShrimp(): void {
+    if (!this.fishFood?.shrimp) return
+    this.fishFood = null
+    if (this.eatingPhase === 'biting') this.eatingPhase = null
+    this.tick()
+  }
+
+  placeFishFood(pos: Vec, shrimp = false): void {
+    if (this.away) return
     const { width, height } = this.getViewportSize()
     if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y) ||
       pos.x < 0 || pos.x >= width || pos.y < 0 || pos.y >= height) return
-    this.fishFood = { position: { ...pos }, placedWhileSleeping: this.currentSnapshot.isSleeping }
+    this.fishFood = { position: { ...pos }, shrimp, placedWhileSleeping: this.currentSnapshot.isSleeping }
     if (this.eatingPhase === 'biting') this.eatingPhase = null
     this.tick()
   }
@@ -639,6 +664,7 @@ export class PetEngine {
   }
 
   swimTick(now?: number): void {
+    if (this.away) return
     const currentNow = now ?? Date.now()
     if (this.lastTickAt === 0) {
       this.lastTickAt = currentNow - MOTION.TICK_MS
@@ -723,6 +749,7 @@ export class PetEngine {
   // ── Sleep Mode ──────────────────────────────────────
 
   private scheduleSleepTimer(): void {
+    if (this.followHostSleep) return
     this.scheduler.after('sleep', SLEEP_TIMEOUT_MS, () => {
       this.fallAsleep()
     })
@@ -888,8 +915,13 @@ export class PetEngine {
 
   // ── Poop Branching ──────────────────────────────────
 
-  dropPoop(reason: 'normal' | 'scared' | 'sleep' = 'normal'): void {
-    const pos = poopDropPosition(this._fishPos, this._facingLeft ? -1 : 1)
+  leaveSouvenir(visitor: PetEngine): void {
+    if (this._poopEnabled) this.dropPoop('normal', visitor)
+  }
+
+  dropPoop(reason: 'normal' | 'scared' | 'sleep' = 'normal', fish: PetEngine = this): void {
+    if (this.away) return
+    const pos = poopDropPosition(fish.fishPos, fish.facingLeft ? -1 : 1)
     const viewport = this.getViewportSize()
     const newPoop: Poop = {
       id: `${Date.now()}-${this.poopSeq++}`,

@@ -38,13 +38,13 @@ describe('menu module', () => {
     vi.clearAllMocks()
   })
 
-  it('托盘菜单固定四项：设置 / 排行榜 / 成就 / 退出', () => {
+  it('托盘菜单包含设置 / 排行榜 / 鱼友圈 / 成就 / 退出', () => {
     const { deps } = makeDeps()
     const menu = createMenuModule(deps)
     menu.updateTrayMenu()
 
     const labels = lastTemplate().map(i => i.label)
-    expect(labels).toEqual(['⚙️ 设置', '🏆 排行榜', '🏅 成就', undefined, '❌ 退出'])
+    expect(labels).toEqual(['⚙️ 设置', '🏆 排行榜', '🐟 鱼友圈', '🏅 成就', undefined, '❌ 退出'])
     expect(mocks.setContextMenu).toHaveBeenCalledTimes(1)
   })
 

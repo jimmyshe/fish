@@ -16,6 +16,26 @@
 }
 
 /* ── 气泡 ── */
+.pet-wrapper { transition: translate 1.2s ease-in-out; }
+.pet-wrapper.away { translate: 110vw 0; pointer-events: none; }
+.visitor { animation: enter-visit 1.2s ease-out; }
+.visitor, .visitor :deep(*) { pointer-events: none !important; }
+@keyframes enter-visit { from { translate: -340px 0; } to { translate: 0 0; } }
+.visitor-name, .shrimp-drop span {
+  position: absolute; right: 70px; top: 14px; transform: translateX(50%);
+  max-width: 145px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 4px 10px; border-radius: 14px; font: 12px 'Microsoft YaHei', sans-serif;
+  color: #145379; background: #f0fbff; box-shadow: 0 2px 10px #10335333;
+}
+.shrimp-drop, .fish-food.shrimp {
+  position: absolute; pointer-events: none; font-size: 22px; line-height: 26px;
+  width: 26px; height: 26px; border: 0; background: none; box-shadow: none;
+  transform: translate(-50%, -50%);
+}
+.shrimp-drop { animation: shrimp-fall .9s ease-in both; }
+.shrimp-drop span { top: -32px; right: 50%; width: max-content; }
+@keyframes shrimp-fall { from { translate: 0 -48vh; } to { translate: 0 0; } }
+
 .bubble-wrap {
   position: absolute;
   right: 130px;

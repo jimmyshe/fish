@@ -44,6 +44,10 @@ async function startFakeApi(): Promise<FakeApi> {
       fake.requests.push({ method: req.method ?? '', path: url.pathname, contentType: req.headers['content-type'], authorization: req.headers.authorization, body })
       const status = fake.nextStatus ?? 200
       fake.nextStatus = null
+      if (url.pathname === '/friends') {
+        sendJson(res, status, { code: 'ABCDEF123456', contacts: [], error: body ? 'self' : null })
+        return
+      }
       if (req.method === 'POST' && url.pathname === '/events') {
         res.writeHead(status === 200 ? 204 : status, { Connection: 'close' })
         res.end()
@@ -92,6 +96,21 @@ describe('apiClient（联网 API）', () => {
   function createClient(token: string | null) {
     return createApiClient({ getAccessToken: async () => token, apiBaseUrl: fake.baseUrl })
   }
+
+  it('鱼友圈读写共用认证，保留业务提示，断线或未登录返回 null', async () => {
+    expect(await createClient(null).friends()).toBeNull()
+    expect(fake.requests).toHaveLength(0)
+    const api = createClient('access')
+    const command = { action: 'invite', code: 'ABCDEF123456' } as const
+    expect((await api.friends())?.code).toBe(command.code)
+    expect((await api.friends(command))?.error).toBe('self')
+    expect(fake.requests).toMatchObject([
+      { method: 'GET', path: '/friends', authorization: 'Bearer access', body: null },
+      { method: 'POST', path: '/friends', authorization: 'Bearer access', body: command }
+    ])
+    fake.nextStatus = 503
+    expect(await api.friends()).toBeNull()
+  })
 
   it('每次铲屎带认证和独立 UUID，接受 204 空响应', async () => {
     const api = createClient('access-token-1')
