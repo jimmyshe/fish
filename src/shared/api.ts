@@ -36,7 +36,7 @@ export interface LeaderboardEntry {
 /** GET /leaderboard 响应：榜单 + 本人名次（opt-out 时本人不在 entries 里） */
 export interface LeaderboardResponse {
   entries: LeaderboardEntry[]
-  me: { rank: number | null; count: number }
+  me: MeResponse
 }
 
 /** window.api 契约：唯一类型来源，preload 实现、renderer 消费 */
@@ -98,11 +98,9 @@ export interface Api {
   onAuthStateChanged: (callback: (state: AuthState) => void) => () => void
   /** 上报一次铲屎事件（fire-and-forget；是否登录、失败丢弃由主进程判断） */
   reportScoop: () => void
-  /** 读取我的计数/名次/上榜开关；未登录或失败返回 null（UI 给占位态） */
-  getMe: () => Promise<MeResponse | null>
   /** 读取排行榜（总榜 Top 100 + 本人名次）；未登录或失败返回 null */
   getLeaderboard: () => Promise<LeaderboardResponse | null>
-  /** 设置上榜开关（opt-out 存服务器）；失败静默，调用方重新 getMe 取权威值 */
+  /** 设置上榜开关（opt-out 存服务器）；失败静默，调用方重新 getLeaderboard 取权威值 */
   setShowOnLeaderboard: (show: boolean) => Promise<void>
   /** 读取本地成就状态（统计进度与已解锁记录） */
   getAchievements: () => Promise<AchievementState>

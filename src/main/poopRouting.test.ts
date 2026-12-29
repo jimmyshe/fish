@@ -186,15 +186,9 @@ vi.mock('./auth', () => ({
   }))
 }))
 
-vi.mock('./reporter', () => ({
-  createReporter: vi.fn(() => ({
-    reportScoop: vi.fn()
-  }))
-}))
-
 vi.mock('./apiClient', () => ({
   createApiClient: vi.fn(() => ({
-    getMe: vi.fn(),
+    reportScoop: vi.fn(),
     getLeaderboard: vi.fn(),
     sendGrowthHeartbeat: vi.fn(),
     setShowOnLeaderboard: vi.fn()

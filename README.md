@@ -68,9 +68,8 @@ src/
 │   ├── menu.ts    # 菜单模块：托盘菜单（设置 / 排行榜 / 成就 / 退出）
 │   ├── alwaysOnTop.ts # 置顶看门狗：周期性重新声明置顶，防被其他置顶窗口抢占
 │   ├── auth.ts    # 登录模块：PocketID OIDC（PKCE + loopback 回调），safeStorage 加密存 token
-│   ├── apiClient.ts # 联网 API 客户端：排行、上榜设置与等级报到
+│   ├── apiClient.ts # 联网 API 客户端：铲屎上报、排行、上榜设置与等级报到
 │   ├── petGrowth.ts # 登录后的等级报到与升级通知
-│   ├── reporter.ts # 铲屎事件上报（幂等 UUID，失败即丢弃）
 │   └── globalMouse.ts # 全局鼠标钩子模块（uiohook-napi，30Hz 节流）
 ├── preload/       # 预加载脚本 (安全的 API 桥接)
 ├── shared/        # 跨进程共享类型（Config、window.api 契约、成就与宠物等级）

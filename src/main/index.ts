@@ -7,7 +7,6 @@ import { poopStore } from './poopStore'
 import { achievementStore } from './achievementStore'
 import { createPetGrowth } from './petGrowth'
 import { createAuthModule, type AuthModule } from './auth'
-import { createReporter, type Reporter } from './reporter'
 import { createApiClient, type ApiClient } from './apiClient'
 import { startGlobalMouseTracking, stopGlobalMouseTracking } from './globalMouse'
 import { startAlwaysOnTopWatchdog } from './alwaysOnTop'
@@ -20,7 +19,6 @@ import appIconUrl from './app-icon.png?inline'
 
 let configStore: ConfigStore
 let auth: AuthModule
-let reporter: Reporter
 let apiClient: ApiClient
 let mainWindow: BrowserWindow | null = null
 let mainPanelWindow: BrowserWindow | null = null
@@ -289,11 +287,8 @@ ipcMain.handle('auth-login', () => auth.login())
 ipcMain.handle('auth-logout', () => auth.logout())
 ipcMain.handle('get-auth-state', () => auth.getState())
 
-// 铲屎事件上报：失败即丢弃（ADR 0003），reporter 内部不抛错
-ipcMain.on('report-scoop', () => { void reporter.reportScoop() })
-
-// 联网 API：未登录/失败一律返回 null（renderer 给占位态）
-ipcMain.handle('get-me', () => apiClient.getMe())
+// 铲屎事件上报失败即丢弃（ADR 0003）
+ipcMain.on('report-scoop', () => { void apiClient.reportScoop() })
 ipcMain.handle('get-leaderboard', () => apiClient.getLeaderboard())
 ipcMain.handle('set-show-on-leaderboard', (_event, show: boolean) => apiClient.setShowOnLeaderboard(show))
 
@@ -345,8 +340,6 @@ app.whenReady().then(async () => {
     safeStorage,
     opener: (url) => { void shell.openExternal(url) }
   })
-  // 铲屎事件上报：token 由 auth 模块供给（过期自动续期），失败即丢弃
-  reporter = createReporter({ getAccessToken: () => auth.getAccessToken() })
   // 联网 API 与等级报到使用同一个 token 来源。
   apiClient = createApiClient({ getAccessToken: () => auth.getAccessToken() })
   const petGrowth = createPetGrowth({

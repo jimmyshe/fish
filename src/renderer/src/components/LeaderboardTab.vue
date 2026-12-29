@@ -45,8 +45,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue'
-import type { AuthState, LeaderboardResponse, MeResponse } from '../../../shared/api'
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import type { AuthState, LeaderboardResponse } from '../../../shared/api'
 import { usePetScheduler } from '../composables/usePetScheduler'
 
 // 轮询定时器经 PetScheduler 注册；窗口销毁即整个 app 卸载，cancelAll 自动停（关闭即停）
@@ -79,15 +79,15 @@ async function onLogout() {
 
 // ── 联网数据：我的计数 / 排行榜 / opt-out ─────────
 // 数据属主是服务器；本地只缓存最近一次成功结果，失败保留旧值、无数据给占位。
-const me = ref<MeResponse | null>(null)
 const leaderboard = ref<LeaderboardResponse | null>(null)
+const me = computed(() => leaderboard.value?.me)
 const LEADERBOARD_POLL_MS = 5 * 60 * 1000 // 榜单轮询间隔：5 分钟
 
 async function loadOnlineStats() {
   if (!window.api || !authState.value.signedIn) return
-  const [m, l] = await Promise.all([window.api.getMe(), window.api.getLeaderboard()])
-  if (m) me.value = m
-  if (l) leaderboard.value = l
+  const session = authState.value
+  const board = await window.api.getLeaderboard()
+  if (board && authState.value === session) leaderboard.value = board
 }
 
 // 手动刷新：与 5 分钟轮询共用 loadOnlineStats；拉取期间按钮置灰
@@ -110,7 +110,6 @@ watch(() => authState.value.signedIn, (signedIn) => {
     void loadOnlineStats()
     scheduler.every('leaderboard-poll', LEADERBOARD_POLL_MS, () => { void loadOnlineStats() })
   } else {
-    me.value = null
     leaderboard.value = null
   }
 })
@@ -118,7 +117,7 @@ watch(() => authState.value.signedIn, (signedIn) => {
 async function onToggleShowOnLeaderboard(e: Event) {
   if (!window.api) return
   await window.api.setShowOnLeaderboard((e.target as HTMLInputElement).checked)
-  // 以服务器值为准刷新（失败时 getMe 返回 null，UI 保留旧值）
+  // 以服务器值为准刷新（失败时返回 null，UI 保留旧值）
   await loadOnlineStats()
 }
 

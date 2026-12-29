@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import type { Api, AuthState, LeaderboardResponse, MainPanelTab, MeResponse, ScreenPoint } from '../shared/api'
+import type { Api, AuthState, LeaderboardResponse, MainPanelTab, ScreenPoint } from '../shared/api'
 import type { Config, Poop } from '../shared/config'
 import type { AchievementDef, AchievementEvent, AchievementState } from '../shared/achievements'
 import type { PetGrowthState } from '../shared/petGrowth'
@@ -99,9 +99,6 @@ const api: Api = {
   },
   reportScoop: (): void => {
     ipcRenderer.send('report-scoop')
-  },
-  getMe: (): Promise<MeResponse | null> => {
-    return ipcRenderer.invoke('get-me')
   },
   getLeaderboard: (): Promise<LeaderboardResponse | null> => {
     return ipcRenderer.invoke('get-leaderboard')

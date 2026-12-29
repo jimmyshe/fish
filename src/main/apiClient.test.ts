@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApiClient } from './apiClient'
 
 // ── 测试接缝 ──────────────────────────────────────
-// 假 API：真实本地 HTTP 服务器 stub /me、/leaderboard、/me/preferences；
+// 假 API：真实本地 HTTP 服务器接收请求。
 // auth 注入为假的 getAccessToken（伪造已登录/未登录），不碰真 auth 流程。
 
 interface ReceivedRequest {
   method: string
   path: string
+  contentType: string | undefined
   authorization: string | undefined
   body: Record<string, unknown> | null
 }
@@ -19,6 +20,7 @@ interface FakeApi {
   requests: ReceivedRequest[]
   /** 下一次请求响应的状态码（默认 200） */
   nextStatus: number | null
+  legacy?: boolean
   showOnLeaderboard: boolean
   close: () => Promise<void>
 }
@@ -39,9 +41,14 @@ async function startFakeApi(): Promise<FakeApi> {
       req.on('end', () => cb(raw ? JSON.parse(raw) : null))
     }
     readBody((body) => {
-      fake.requests.push({ method: req.method ?? '', path: url.pathname, authorization: req.headers.authorization, body })
+      fake.requests.push({ method: req.method ?? '', path: url.pathname, contentType: req.headers['content-type'], authorization: req.headers.authorization, body })
       const status = fake.nextStatus ?? 200
       fake.nextStatus = null
+      if (req.method === 'POST' && url.pathname === '/events') {
+        res.writeHead(status === 200 ? 204 : status, { Connection: 'close' })
+        res.end()
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/me') {
         sendJson(res, status, status === 200 ? { count: 6, rank: 2, showOnLeaderboard: fake.showOnLeaderboard } : {})
         return
@@ -52,7 +59,7 @@ async function startFakeApi(): Promise<FakeApi> {
       }
       if (req.method === 'GET' && url.pathname === '/leaderboard') {
         sendJson(res, status, status === 200
-          ? { entries: [{ rank: 1, username: 'jimmy', count: 42 }, { rank: 2, username: '小鱼干', count: 6 }], me: { rank: 2, count: 6 } }
+          ? { entries: [{ rank: 1, username: 'jimmy', count: 42 }, { rank: 2, username: '小鱼干', count: 6 }], me: { rank: 2, count: 6, showOnLeaderboard: fake.legacy ? undefined : fake.showOnLeaderboard } }
           : {})
         return
       }
@@ -86,19 +93,30 @@ describe('apiClient（联网 API）', () => {
     return createApiClient({ getAccessToken: async () => token, apiBaseUrl: fake.baseUrl })
   }
 
-  it('getMe 成功：带 Bearer 头，返回计数/名次/上榜开关', async () => {
+  it('每次铲屎带认证和独立 UUID，接受 204 空响应', async () => {
     const api = createClient('access-token-1')
-    const me = await api.getMe()
-
-    expect(me).toEqual({ count: 6, rank: 2, showOnLeaderboard: true })
-    expect(fake.requests[0].authorization).toBe('Bearer access-token-1')
-    expect(fake.requests[0].method).toBe('GET')
+    await api.reportScoop()
+    await api.reportScoop()
+    expect(fake.requests).toHaveLength(2)
+    for (const request of fake.requests) {
+      expect(request).toEqual({
+        method: 'POST', path: '/events', authorization: 'Bearer access-token-1',
+        contentType: 'application/json',
+        body: { eventId: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/) }
+      })
+    }
+    expect(fake.requests[0].body?.eventId).not.toBe(fake.requests[1].body?.eventId)
   })
 
-  it('getMe 未登录：返回 null 且不发请求', async () => {
-    const api = createClient(null)
-    expect(await api.getMe()).toBeNull()
+  it('未登录不上报，服务器错误或断网时静默丢弃', async () => {
+    await createClient(null).reportScoop()
     expect(fake.requests).toHaveLength(0)
+    const api = createClient('access-token-1')
+    fake.nextStatus = 500
+    await api.reportScoop()
+    expect(fake.requests).toHaveLength(1)
+    await fake.close()
+    await expect(api.reportScoop()).resolves.toBeUndefined()
   })
 
   it('等级报到携带认证和会话 ID，退出后的报到不发出', async () => {
@@ -111,6 +129,7 @@ describe('apiClient（联网 API）', () => {
     expect(fake.requests).toEqual([{
       method: 'POST',
       path: '/me/growth/heartbeat',
+      contentType: 'application/json',
       authorization: 'Bearer access-token-1',
       body: { sessionId }
     }])
@@ -120,19 +139,23 @@ describe('apiClient（联网 API）', () => {
     expect(fake.requests).toHaveLength(1)
   })
 
-  it('getMe 服务器 500：返回 null（静默）', async () => {
-    fake.nextStatus = 500
-    const api = createClient('access-token-1')
-    expect(await api.getMe()).toBeNull()
+  it('旧服务器缺少上榜开关时才补查 /me', async () => {
+    fake.legacy = true
+    fake.showOnLeaderboard = false
+    const board = await createClient('access-token-1').getLeaderboard()
+    expect(board?.me.showOnLeaderboard).toBe(false)
+    expect(fake.requests.map(r => r.path)).toEqual(['/leaderboard', '/me'])
   })
 
   it('getLeaderboard 成功：返回榜单与本人名次', async () => {
     const api = createClient('access-token-1')
+    fake.showOnLeaderboard = false
     const lb = await api.getLeaderboard()
+    expect(fake.requests.map(r => r.path)).toEqual(['/leaderboard'])
 
     expect(lb).toEqual({
       entries: [{ rank: 1, username: 'jimmy', count: 42 }, { rank: 2, username: '小鱼干', count: 6 }],
-      me: { rank: 2, count: 6 }
+      me: { rank: 2, count: 6, showOnLeaderboard: false }
     })
     expect(fake.requests[0].authorization).toBe('Bearer access-token-1')
   })
